@@ -981,3 +981,229 @@ function backupReminder() {
 /* ---- Al abrir la app ---- */
 checkActiveWorkout();
 backupReminder();
+
+/* ===================== EQUIPO Y CAMBIO DE EJERCICIO ===================== */
+
+const EQUIP = [
+  { id: "bar", icon: "🧗", label: "Barra de dominadas", short: "Barra" },
+  { id: "table", icon: "🪵", label: "Mesa firme o barra baja", short: "Mesa o barra baja" },
+  { id: "chair", icon: "🪑", label: "Silla firme", short: "Silla" },
+  { id: "dumbbells", icon: "🏋️", label: "Mancuernas", short: "Mancuernas" },
+];
+
+// Qué equipo necesita cada ejercicio (los que no aparecen no necesitan nada)
+const NEEDS = {
+  "Dominadas (Pull-ups)": "bar",
+  "Dominadas supinas (Chin-ups)": "bar",
+  "Remo invertido": "table",
+  "Fondos en silla (Dips)": "chair",
+  "Flexiones declinadas": "chair",
+  "Sentadilla búlgara": "chair",
+  "Remo con mancuerna": "dumbbells",
+  "Curl de bíceps con mancuernas": "dumbbells",
+  "Sentadilla goblet": "dumbbells",
+};
+
+// Alternativas sugeridas, de la más parecida a la menos parecida
+const ALTS = {
+  "Dominadas (Pull-ups)": ["Dominadas supinas (Chin-ups)", "Remo invertido", "Remo con mancuerna", "Elevaciones Y-T-W", "Superman"],
+  "Dominadas supinas (Chin-ups)": ["Curl de bíceps con mancuernas", "Remo con mancuerna", "Remo invertido", "Elevaciones Y-T-W", "Superman"],
+  "Remo invertido": ["Remo con mancuerna", "Elevaciones Y-T-W", "Superman", "Dominadas (Pull-ups)"],
+  "Fondos en silla (Dips)": ["Flexiones diamante", "Flexiones (Push-ups)", "Pike push-up"],
+  "Flexiones declinadas": ["Pike push-up", "Flexiones (Push-ups)", "Archer push-up"],
+  "Sentadilla búlgara": ["Sentadilla goblet", "Zancadas (Lunges)", "Sentadillas (Squats)", "Sentadilla con salto"],
+  "Flexiones (Push-ups)": ["Flexiones diamante", "Pike push-up", "Archer push-up"],
+};
+
+/* ---- Ejercicios nuevos ---- */
+if (!byName("Remo con mancuerna")) {
+  exercises.push(
+    E("Remo con mancuerna", "Espalda", "🏋️", "Principiante", "Jalón (Espalda media, bíceps)", "reps", 3, 10,
+      "Apoya una mano y la rodilla del mismo lado en una silla firme, sofá o cama, con la espalda recta y la mancuerna colgando del otro brazo.",
+      "Jala la mancuerna hacia la cadera llevando el codo hacia atrás y baja controlado. Cuando termines las repeticiones, cambia de lado.",
+      ["Mantén la espalda recta, sin girar el tronco.", "Cuenta las repeticiones de cada brazo y empieza con la mancuerna de 20 libras."]),
+    E("Curl de bíceps con mancuernas", "Brazos", "🦾", "Principiante", "Jalón (Bíceps)", "reps", 3, 12,
+      "De pie, con los pies a la anchura de los hombros, una mancuerna en cada mano, brazos estirados y palmas al frente.",
+      "Flexiona los codos subiendo las mancuernas hacia los hombros sin mover los codos y baja despacio.",
+      ["No balancees el cuerpo para subir el peso.", "Si te cuesta, usa la mancuerna más ligera."]),
+    E("Sentadilla goblet", "Piernas", "🏆", "Principiante", "Piernas (Cuádriceps, glúteos)", "reps", 3, 12,
+      "De pie, con los pies a la anchura de los hombros y una mancuerna vertical sujeta con ambas manos pegada al pecho.",
+      "Baja en sentadilla con el pecho arriba y la mancuerna pegada al cuerpo, y sube empujando con los talones.",
+      ["Rodillas alineadas con los pies, sin que se vayan hacia dentro.", "Los codos bajan por dentro de las rodillas."]),
+    E("Elevaciones Y-T-W", "Espalda", "🦅", "Principiante", "Cadena posterior (Espalda alta, hombros)", "reps", 3, 8,
+      "Boca abajo en el suelo, con la frente apoyada y los brazos estirados al frente formando una Y.",
+      "Eleva los brazos en Y, baja; repite con los brazos abiertos en T y luego doblados en W. Una Y, una T y una W cuentan como una repetición.",
+      ["Muévete despacio y junta los omóplatos en cada posición.", "No necesitas peso: la espalda alta trabaja más de lo que parece."])
+  );
+}
+
+/* ---- Ayudas ---- */
+// Si todavía no marcaste tu equipo, asumimos que tienes todo
+const hasEquip = id => !Array.isArray(profile.equipment) || profile.equipment.includes(id);
+const equipInfo = id => EQUIP.find(e => e.id === id);
+const canDo = name => !NEEDS[name] || hasEquip(NEEDS[name]);
+
+function alternativesFor(name) {
+  const own = byName(name);
+  const listed = (ALTS[name] || []).filter(n => byName(n));
+  const sameCat = exercises.filter(e => own && e.cat === own.cat && e.name !== name).map(e => e.name);
+  const all = [...new Set([...listed, ...sameCat])].filter(n => n !== name);
+  return all.map(n => ({ name: n, ok: canDo(n) }));
+}
+
+/* ---- Perfil: lista "Mi equipo" ---- */
+function buildEquipUI() {
+  const anchor = $(".backup-box");
+  if (!anchor || $("#equip-box")) return;
+  const box = document.createElement("div");
+  box.className = "equip-box";
+  box.id = "equip-box";
+  box.innerHTML = `<div class="kicker">MI EQUIPO</div>
+    <p class="hint-mono">Marca lo que tienes y te sugiero cambios solo con eso.</p>` +
+    EQUIP.map(e => `<label class="chk"><input type="checkbox" value="${e.id}"><span>${e.icon} ${e.label}</span></label>`).join("");
+  anchor.before(box);
+  box.addEventListener("change", () => {
+    profile.equipment = $$("#equip-box input:checked").map(i => i.value);
+    save("cal-profile", profile);
+    renderLibrary();
+  });
+}
+function loadEquipUI() {
+  const cur = Array.isArray(profile.equipment) ? profile.equipment : null;
+  $$("#equip-box input").forEach(i => { i.checked = cur ? cur.includes(i.value) : true; });
+}
+$("#profile-btn").addEventListener("click", loadEquipUI);
+// "Guardar perfil" reconstruye el perfil, así que volvemos a anotar el equipo
+$("#save-profile").addEventListener("click", () => {
+  profile.equipment = $$("#equip-box input:checked").map(i => i.value);
+  save("cal-profile", profile);
+});
+
+// Que el respaldo también guarde y restaure el equipo
+const _cleanBackup = cleanBackup;
+cleanBackup = function (d) {
+  const r = _cleanBackup(d);
+  if (r) {
+    const p = d && d.profile && typeof d.profile === "object" ? d.profile : {};
+    if (Array.isArray(p.equipment)) r.profile.equipment = p.equipment.filter(x => EQUIP.some(e => e.id === x));
+  }
+  return r;
+};
+
+/* ---- Librería: etiqueta 🔧 en los ejercicios que piden equipo ---- */
+function decorateLibrary() {
+  $$("#exercise-list .ex-card").forEach(card => {
+    const need = NEEDS[$(".ex-name", card).textContent];
+    if (!need) return;
+    const miss = !hasEquip(need);
+    $(".ex-sub", card).insertAdjacentHTML("beforeend", ` <span class="req${miss ? " miss" : ""}">🔧 ${equipInfo(need).short}</span>`);
+  });
+}
+const _renderLibrary = renderLibrary;
+renderLibrary = function () { _renderLibrary(); decorateLibrary(); };
+
+/* ---- Diálogo para cambiar ejercicio ---- */
+function buildSwapDialog() {
+  if ($("#swap-dialog")) return;
+  const d = document.createElement("dialog");
+  d.id = "swap-dialog";
+  d.className = "sheet";
+  d.innerHTML = `<div class="sheet-in">
+    <div class="sheet-head"><h3>Cambiar ejercicio</h3><button id="swap-close" class="x-btn" type="button" aria-label="Cerrar">✕</button></div>
+    <div class="sheet-body" id="swap-body"></div></div>`;
+  document.body.appendChild(d);
+  $("#swap-close").addEventListener("click", () => d.close());
+  d.addEventListener("click", e => { if (e.target === d) d.close(); });
+}
+
+function openSwap() {
+  if (!wk || wk.phase !== "work") return;
+  const it = wk.items[wk.i];
+  if (it.done.length > 0) {
+    alert("Ya hiciste series de este ejercicio. Termínalo o salta al siguiente.");
+    return;
+  }
+  const alts = alternativesFor(it.name);
+  const ok = alts.filter(a => a.ok).slice(0, 8);
+  const hidden = alts.filter(a => !a.ok).map(a => a.name);
+  const need = NEEDS[it.name];
+  const unknown = !Array.isArray(profile.equipment);
+
+  const rows = ok.map(a => {
+    const e = byName(a.name);
+    return `<button class="option-btn swap-opt" data-name="${esc(a.name)}" type="button">
+      <span>${e.icon} ${esc(a.name)}</span>
+      <small>${e.cat} · ${it.sets} x ${e.target}${e.type === "time" ? "s" : ""}</small></button>`;
+  }).join("");
+
+  $("#swap-body").innerHTML = `
+    <p class="hint-mono">Ahora: ${esc(it.name)}${need ? ` · necesita ${equipInfo(need).label.toLowerCase()}` : ""}</p>
+    ${rows || '<p class="hint-mono">No encontré alternativas con tu equipo.</p>'}
+    ${hidden.length ? `<p class="hint-mono">Ocultas por falta de equipo: ${hidden.map(esc).join(", ")}.</p>` : ""}
+    ${unknown ? '<p class="hint-mono">💡 Marca tu equipo en el Perfil para que solo te sugiera lo que puedes hacer.</p>' : ""}`;
+
+  $$("#swap-body .swap-opt").forEach(b => b.addEventListener("click", () => {
+    $("#swap-dialog").close();
+    swapTo(b.dataset.name);
+  }));
+  $("#swap-dialog").showModal();
+}
+
+function swapTo(newName) {
+  const it = wk.items[wk.i];
+  const e = byName(newName);
+  if (!e) return;
+  const old = it.name;
+  it.name = e.name;
+  it.target = e.target;
+  it.type = e.type;
+  it.done = [];
+  wk.hold = null;
+
+  const rt = routines.find(x => x.id === wk.r.id);
+  if (rt && !rt.exercises.some(x => x.name === e.name)) {
+    const always = confirm(
+      `¿Cambiar también "${old}" por "${e.name}" en la rutina "${rt.name}" para las próximas veces?\n\n` +
+      `Aceptar = siempre en esta rutina.\nCancelar = solo por hoy.`
+    );
+    if (always) {
+      rt.exercises = rt.exercises.map(x => x.name === old ? { name: e.name, sets: it.sets, target: e.target } : x);
+      saveRoutines();
+      renderRoutines();
+      renderTrain();
+    }
+  }
+  renderWorkout();
+  toast(`Cambiado a ${e.name}`);
+}
+
+/* ---- Pantalla de entrenamiento: botón de cambio y aviso de equipo ---- */
+function decorateWorkout() {
+  if (!wk || wk.phase !== "work") return;
+  const it = wk.items[wk.i];
+
+  const skip = $("#wk-skip");
+  if (skip && !$("#wk-swap")) {
+    const b = document.createElement("button");
+    b.id = "wk-swap";
+    b.type = "button";
+    b.className = "ghost";
+    b.textContent = "🔁 Cambiar ejercicio";
+    b.addEventListener("click", openSwap);
+    skip.before(b);
+  }
+
+  const need = NEEDS[it.name];
+  const head = $(".wk-card .wk-ex-head");
+  if (head && need && !hasEquip(need) && !$(".need-banner")) {
+    head.insertAdjacentHTML("afterend", `<div class="need-banner">🔧 Te falta: <b>${equipInfo(need).label}</b></div>`);
+  }
+}
+const _renderWorkout = renderWorkout;
+renderWorkout = function () { _renderWorkout(); decorateWorkout(); };
+
+/* ---- Arranque ---- */
+buildEquipUI();
+buildSwapDialog();
+renderLibrary();
+if (wk) renderWorkout();
