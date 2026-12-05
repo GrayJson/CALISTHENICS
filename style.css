@@ -198,3 +198,6 @@ dialog::backdrop{background:rgba(5,5,10,.78);backdrop-filter:blur(3px)}
 .muscle-top .empty{color:var(--mute)}
 
 .brand h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.backup-box{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.backup-box .hint-mono{margin:2px 0 6px}
