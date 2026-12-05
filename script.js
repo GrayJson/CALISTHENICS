@@ -581,6 +581,7 @@ function bindWorkout() {
 }
 
 function renderWorkout() {
+  persistWk();
   const box = $("#workout");
   if (!wk) { box.classList.add("hidden"); box.innerHTML = ""; return; }
   box.classList.remove("hidden");
@@ -813,3 +814,170 @@ renderLibrary();
 renderRoutines();
 renderTrain();
 renderProgress();
+
+
+/* ===================== RESPALDO Y ENTRENAMIENTO EN CURSO ===================== */
+
+/* ---- Guardar el entrenamiento en curso ---- */
+function persistWk() {
+  try {
+    if (wk && wk.phase !== "done") save("cal2-active", { ...wk, savedAt: Date.now() });
+    else localStorage.removeItem("cal2-active");
+  } catch {}
+}
+setInterval(() => { if (wk) persistWk(); }, 4000);
+
+function resumeWorkout(snap) {
+  const away = Date.now() - (snap.savedAt || Date.now());
+  snap.startedAt = (snap.startedAt || Date.now()) + away; // no cuenta el tiempo fuera
+  if (snap.hold && snap.hold.running) snap.hold = null;    // una serie con cronómetro a medias no se cuenta
+  wk = snap;
+  lockScreen();
+  clearInterval(tickId);
+  tickId = setInterval(onTick, 1000);
+  renderWorkout();
+}
+
+function checkActiveWorkout() {
+  try {
+    const snap = load("cal2-active", null);
+    if (!snap || !Array.isArray(snap.items) || !snap.r) { localStorage.removeItem("cal2-active"); return; }
+    const doneSets = snap.items.reduce((a, it) => a + (Array.isArray(it.done) ? it.done.length : 0), 0);
+    const ok = confirm(
+      `Dejaste un entrenamiento sin terminar:\n${snap.r.name} (${doneSets} series hechas).\n\n` +
+      `Aceptar = continuar donde lo dejaste.\nCancelar = guardar lo que hiciste y salir.`
+    );
+    if (ok) { resumeWorkout(snap); return; }
+    if (doneSets > 0) {
+      wk = snap;
+      wk.endedAt = snap.savedAt || Date.now();
+      saveSession(true);
+      wk = null;
+      renderProgress();
+      renderTrain();
+      toast("Guardé lo que hiciste ✅");
+    }
+    localStorage.removeItem("cal2-active");
+  } catch {
+    localStorage.removeItem("cal2-active");
+  }
+}
+
+/* ---- Respaldo ---- */
+function updateBackupInfo() {
+  const el = $("#backup-info");
+  if (!el) return;
+  const t = load("cal2-lastbackup", 0);
+  if (!t) { el.textContent = "Aún no has hecho ningún respaldo."; return; }
+  const days = Math.floor((Date.now() - t) / 86400000);
+  el.textContent = days === 0 ? "Último respaldo: hoy." : `Último respaldo: hace ${days} día${days === 1 ? "" : "s"}.`;
+}
+$("#profile-btn").addEventListener("click", updateBackupInfo);
+
+function exportBackup() {
+  const data = {
+    app: "calisthenics-tracker",
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    profile, routines, history,
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `calisthenics-respaldo-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  save("cal2-lastbackup", Date.now());
+  updateBackupInfo();
+  toast("Respaldo descargado ✅");
+}
+$("#backup-export").addEventListener("click", exportBackup);
+
+function cleanBackup(d) {
+  if (!d || typeof d !== "object" || !Array.isArray(d.routines) || !Array.isArray(d.history)) return null;
+  const safe = (s, max = 60) => String(s ?? "").replace(/[<>"'`]/g, "").slice(0, max);
+  const num = (n, min, max, dflt) => { n = Number(n); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : dflt; };
+  const numStr = v => (v === "" || v == null || !Number.isFinite(Number(v))) ? "" : String(Math.min(500, Math.max(0, Number(v))));
+
+  const cleanRoutines = d.routines.filter(r => r && Array.isArray(r.exercises)).map((r, i) => ({
+    id: safe(r.id || "r" + i + Date.now(), 30),
+    icon: safe(r.icon || "🔥", 8),
+    name: safe(r.name || "Rutina", 50),
+    sub: safe(r.sub || "", 80),
+    exercises: r.exercises.filter(e => e && e.name).map(e => ({
+      name: safe(e.name, 60), sets: num(e.sets, 1, 20, 3), target: num(e.target, 1, 999, 10),
+    })),
+  }));
+
+  const cleanHistory = d.history.filter(s => s && Array.isArray(s.items)).map(s => {
+    const dt = new Date(s.date);
+    return {
+      id: num(s.id, 0, 9e15, Date.now()),
+      date: isNaN(dt) ? new Date().toISOString() : dt.toISOString(),
+      routineName: safe(s.routineName || "Entrenamiento", 50),
+      icon: safe(s.icon || "🔥", 8),
+      seconds: num(s.seconds, 0, 86400, 0),
+      partial: !!s.partial,
+      items: s.items.filter(it => it && it.name && Array.isArray(it.sets)).map(it => ({
+        name: safe(it.name, 60),
+        type: it.type === "time" ? "time" : "reps",
+        sets: it.sets.map(v => num(v, 0, 9999, 0)),
+      })),
+    };
+  });
+
+  const p = d.profile && typeof d.profile === "object" ? d.profile : {};
+  const cleanProfile = {
+    name: safe(p.name, 40),
+    height: numStr(p.height),
+    weight: numStr(p.weight),
+    goal: num(p.goal, 1, 7, 3),
+  };
+
+  if (!cleanRoutines.length) return null;
+  return { routines: cleanRoutines, history: cleanHistory, profile: cleanProfile };
+}
+
+$("#backup-import").addEventListener("click", () => $("#backup-file").click());
+$("#backup-file").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+
+  let data;
+  try { data = JSON.parse(await file.text()); }
+  catch { alert("No pude leer ese archivo. ¿Es un respaldo de la app?"); return; }
+
+  const clean = cleanBackup(data);
+  if (!clean) { alert("Ese archivo no parece un respaldo válido."); return; }
+
+  const when = data.exportedAt ? new Date(data.exportedAt).toLocaleDateString("es") : "fecha desconocida";
+  if (!confirm(`Esto REEMPLAZA tus datos actuales por el respaldo del ${when} (${clean.history.length} sesiones, ${clean.routines.length} rutinas). ¿Continuar?`)) return;
+
+  profile = clean.profile;
+  routines = clean.routines;
+  history = clean.history;
+  save("cal-profile", profile);
+  saveRoutines();
+  saveHistory();
+  editing.clear();
+  renderProfile();
+  renderRoutines();
+  renderTrain();
+  renderProgress();
+  $("#profile-dialog").close();
+  toast("Respaldo restaurado ✅");
+});
+
+function backupReminder() {
+  const last = load("cal2-lastbackup", 0);
+  const stale = !last || (Date.now() - last) > 14 * 86400000;
+  if (history.length >= 3 && stale) setTimeout(() => toast("💾 Haz un respaldo: Perfil → Descargar"), 2500);
+}
+
+/* ---- Al abrir la app ---- */
+checkActiveWorkout();
+backupReminder();
