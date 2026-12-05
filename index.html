@@ -157,6 +157,13 @@
       <input id="p-goal" type="number" inputmode="numeric" min="1" max="7" value="3">
     </label>
     <p id="imc-box" class="imc"></p>
+        <div class="backup-box">
+      <div class="kicker">RESPALDO DE MIS DATOS</div>
+      <p id="backup-info" class="hint-mono"></p>
+      <button id="backup-export" class="ghost-pink" type="button">⬇ Descargar respaldo</button>
+      <button id="backup-import" class="ghost-pink" type="button">⬆ Restaurar desde un respaldo</button>
+      <input id="backup-file" type="file" accept=".json,application/json" hidden>
+    </div>
   </div>
   <button id="save-profile" class="btn-pink big" type="button">Guardar perfil</button>
   <button id="restore-routines" class="link danger" type="button">↺ Restaurar rutinas originales</button>
