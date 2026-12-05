@@ -32,6 +32,10 @@ const BODY = (() => {
     "Burpees": { quads: 2, chest: 1, shoulders: 1, triceps: 1, glutes: 1, abs: 1 },
     "Jumping jacks": { shoulders: 1, quads: 1, calves: 1, glutes: 1 },
     "Escaladores de pared (Wall walk)": { shoulders: 3, abs: 2, triceps: 1, traps: 1 },
+    "Remo con mancuerna": { lats: 3, traps: 2, biceps: 2, forearms: 1 },
+    "Curl de bíceps con mancuernas": { biceps: 3, forearms: 2 },
+    "Sentadilla goblet": { quads: 3, glutes: 3, abs: 1, lowback: 1 },
+    "Elevaciones Y-T-W": { traps: 3, shoulders: 2, lats: 1, lowback: 1 },
   };
 
   /* Formas de cada músculo (mitad izquierda; se refleja solo). {F} = color */
